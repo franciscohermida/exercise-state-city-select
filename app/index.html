@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+  <body>
+    <div id="app">
+      <label>State:</label>
+      <select v-model="selectedState" :disabled="states == null">
+        <option v-if="states == null" value="">Loading states...</option>
+        <template v-else>
+          <option value="">Select a state</option>
+          <option v-for="state in states" :key="state" :value="state">
+            {{ state }}
+          </option>
+        </template>
+      </select>
+
+      <label>City:</label>
+      <select
+        v-model="selectedCity"
+        :disabled="cities == null || selectedState == ''"
+      >
+        <option v-if="selectedState == ''" value="">
+          Waiting for state...
+        </option>
+        <option v-else-if="cities == null" value="">Loading cities...</option>
+        <template v-else>
+          <option value="">Select a city</option>
+          <option v-for="city in cities" :key="city" :value="city">
+            {{ city }}
+          </option>
+        </template>
+      </select>
+
+      <p v-if="selectedState && selectedCity">
+        Selected: {{ selectedCity }}, {{ selectedState }}
+      </p>
+    </div>
+
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script>
+      const { createApp, ref, watchEffect, onMounted, computed } = Vue;
+
+      function useSelectAsyncData(opts) {
+        /* opts = { initialDataValue, loadDataFunction, invalidationComputed } */
+        const selected = ref("");
+        const data = ref(opts.initialDataValue);
+        let id = Symbol();
+
+        async function fetchData() {
+          const runId = Symbol();
+          id = runId;
+          const newData = await opts.loadDataFunction();
+          if (id === runId) {
+            data.value = newData;
+          }
+        }
+
+        if (opts.invalidationComputed) {
+          watchEffect(async () => {
+            if (opts.invalidationComputed.value) {
+              selected.value = "";
+              data.value = null;
+              fetchData();
+            }
+          });
+        } else {
+          fetchData();
+        }
+
+        return { selected, data };
+      }
+
+      const app = createApp({
+        setup() {
+          const { selected: selectedState, data: states } = useSelectAsyncData({
+            initialDataValue: null,
+            loadDataFunction: async () => {
+              const response = await fetch("/api/states");
+              const data = await response.json();
+              return data.states || [];
+            }
+          });
+
+          const { selected: selectedCity, data: cities } = useSelectAsyncData({
+            initialDataValue: null,
+            loadDataFunction: async () => {
+              const response = await fetch(
+                `/api/cities?state=${selectedState.value}`
+              );
+              const data = await response.json();
+              return data.cities || [];
+            },
+            invalidationComputed: computed(() => selectedState.value),
+          });
+
+          return {
+            selectedState,
+            selectedCity,
+            states,
+            cities,
+          };
+        },
+      });
+
+      app.mount("#app");
+    </script>
+  </body>
+</html>
